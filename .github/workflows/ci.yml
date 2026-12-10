@@ -1,5 +1,9 @@
 name: ci
-on: [push, pull_request]
+# Runs when a release tag is pushed, or by hand from the Actions tab.
+on:
+  push:
+    tags: ['*-v*']
+  workflow_dispatch:
 permissions:
   contents: read
 jobs:

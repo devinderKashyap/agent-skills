@@ -1,6 +1,5 @@
 # agent-skills
-
-Claude Code plugins and skills by Devinder Kashyap.
+Plugins and skills for agentic SDLC.
 
 ## Add this marketplace
 

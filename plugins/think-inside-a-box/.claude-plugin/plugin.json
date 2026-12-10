@@ -1,0 +1,12 @@
+{
+  "name": "think-inside-a-box",
+  "version": "0.1.0",
+  "description": "Define an agent scope (stack, practices, priorities, hard constraints, allowed sources, limits) for a repo, then have the agent solve issues and review PRs inside it, with an audit trace.",
+  "author": {
+    "name": "Devinder Kashyap"
+  },
+  "homepage": "https://github.com/devinderKashyap/agent-skills/tree/master/plugins/think-inside-a-box",
+  "repository": "https://github.com/devinderKashyap/agent-skills",
+  "license": "MIT",
+  "keywords": ["agent-scope", "guardrails", "scope", "code-review", "conventions", "agent-rules", "onboarding"]
+}

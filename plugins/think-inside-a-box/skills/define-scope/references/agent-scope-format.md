@@ -38,6 +38,7 @@ legend: HARD = never cross; stop and escalate · untagged = default; deviate onl
 ## 5 Harness
 ## 6 Escalation
 ## 7 Traces
+## 8 Exceptions        # optional
 ```
 
 The legend line is copied verbatim into every scope so any agent or human can read the scope without this spec.
@@ -54,10 +55,17 @@ Only these. No prose.
 | Fact | `key: value` | `stack: Java 21 · Spring Boot 3.3.x · Maven wrapper` |
 | Sub-label | `shared:` `solve:` `review:` (Thinking only) | |
 | Override | `- parent/ID override: new rule or removed. — reason` | `- baseline/PRC-3 override: removed. — cleanup sprint` |
+| Exception | `- EXC-n TARGET: what applies instead. — reason \| until: <event or date>` | `- EXC-1 PRC-2: No outbox table yet; escalate before publishing events. — ADR 0004 not built \| until: a migration creates outbox` |
 
-- IDs: `H` `CTX` `PRC` `THK` `BND` `HRN` `ESC` + `-n`, numbered per scope, each code only in its own section.
+- IDs: `H` `CTX` `PRC` `THK` `BND` `HRN` `ESC` `EXC` + `-n`, numbered per scope, each code only in its own section.
 - IDs are permanent: rewording keeps the ID; a new rule takes the next free number; a removed ID is never reused. Overrides and inheritance checks find rules by ID.
 - Inherited IDs carry the defining scope's prefix, kept through all levels: `baseline/H-2`, never `team/baseline/H-2`.
+- Own IDs start at 1 in each section, whatever the parent holds. A personal scope extending `orders-service` (which extends `baseline`):
+  ```
+  - baseline/H-1 …         from baseline
+  - orders-service/H-1 …   from orders-service
+  - H-1 …                  this scope's own
+  ```
 - The reason is required: it lets an agent handle unforeseen cases and a reviewer judge exceptions.
 - A thinking rule must name a trace; one nobody can observe being followed is cut.
 
@@ -87,7 +95,7 @@ Each line costs attention on every task. Apply these to every line:
 | DEFAULT | no tag | follow, or deviate with a reason recorded in the trace | blocker if no reason given |
 | PREFER | `(prefer)` after the ID | style | nit |
 
-HARD rules may concern any layer but are written only in the HARD section.
+HARD rules may concern any layer but are written only in the HARD section. HARD rules have no exceptions: a rule that needs one is DEFAULT and moves out of HARD.
 
 ## Sections
 
@@ -99,6 +107,7 @@ HARD rules may concern any layer but are written only in the HARD section.
 - **5 Harness**: facts `autonomy` `plan-first` `tools` `budget` `handoff` (path and fields for unfinished work) `enforced-by` (settings file and the rule IDs it backs); `HRN` rules. A trace records what was done; a handoff holds what the next agent needs to resume, and exists only while work is unfinished.
 - **6 Escalation**: `ESC` rules, each a situation where the agent stops and asks. Going out of scope openly is allowed; silently is not.
 - **7 Traces**: fact `file`; one `- Field: what to record` line per trace field. Every THK trace must be listed. Traces cite rules as `ID: full rule text`, so a trace stays readable after the scope changes.
+- **8 Exceptions** (optional): approved, temporary carve-outs from one rule or fact each. `TARGET` is a rule ID or fact key in this scope, never a HARD rule. Say what applies instead, why, and `until:` an event an agent can check or a date. When `until:` is met, the exception is void and the target applies again; the agent reports it as `baseline/ESC-3`. Exceptions never loosen generated settings. Only a human adds them, through define-scope.
 
 ## Inheritance
 
@@ -108,7 +117,8 @@ A child is written flattened (parent content + its own), so every scope is self-
 2. **Other rules**: copied under prefixed IDs. The child may tighten freely; relaxing or removing needs an `override:` line with a reason. HARD rules cannot be overridden.
 3. **Facts**: the child's value replaces the parent's; unset keys are copied. Tier domains merge by union; parent-blocked stays blocked.
 4. **Traces**: union.
-5. **Staleness**: `extends: parent@hash`; a hash mismatch means re-sync.
+5. **Exceptions**: copied under prefixed IDs; an unprefixed target names a rule of the defining scope (`orders-service/EXC-1 PRC-2:` → `orders-service/PRC-2`). A child removes one with an override line.
+6. **Staleness**: `extends: parent@hash`; a hash mismatch means re-sync.
 
 ## Budgets
 
@@ -117,6 +127,7 @@ A child is written flattened (parent content + its own), so every scope is self-
 | Whole scope | ~120 non-empty lines; 160 ceiling |
 | HARD | ≤ 10 rules |
 | Own rules per other section | ≤ 7 |
+| Own exceptions | ≤ 10; a lasting one becomes a rule change |
 | Any line | one sentence; link a doc for detail |
 
 Over budget: link docs, move shared rules up to a parent, or split the scope.

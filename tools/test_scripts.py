@@ -5,6 +5,7 @@
 """
 import ast
 import os
+import re
 import subprocess
 import sys
 import tempfile
@@ -18,6 +19,7 @@ CHECK = SKILLS / "define-scope" / "scripts" / "check_agent_scope.py"
 BASELINE = SKILLS / "define-scope" / "assets" / "baseline-agent-scope.md"
 EXAMPLE = SKILLS / "define-scope" / "examples" / "orders-service-agent-scope.md"
 SCRIPTS = [CHECK]
+RULE_LINE = re.compile(r"^- (H|CTX|PRC|THK|BND|HRN|ESC|EXC)-\d+ ").match
 
 
 def run(*args):
@@ -55,6 +57,47 @@ class CheckScope(unittest.TestCase):
         self.assertTrue(lines[0].startswith("HARD changed  H-2"), out)
         self.assertTrue(any(l.startswith("removed  PRC-7") for l in lines), out)
         self.assertTrue(any(l.startswith("added    PRC-9") for l in lines), out)
+
+    def _with_exception(self, line):
+        scope = self.tmp / EXAMPLE.name
+        scope.write_text(EXAMPLE.read_text(encoding="utf-8").replace(
+            next(l for l in EXAMPLE.read_text(encoding="utf-8").splitlines() if l.startswith("- EXC-1 ")),
+            line), encoding="utf-8")
+        return run(scope, "--parent", BASELINE)
+
+    def test_exceptions_need_target_until_and_no_hard(self):
+        for line, expected in [
+            ("- EXC-1 H-1: x. — y | until: z", "HARD rules have no exceptions"),
+            ("- EXC-1 baseline/H-3: x. — y | until: z", "HARD rules have no exceptions"),
+            ("- EXC-1 PRC-5: x. — y", "until:"),
+            ("- EXC-1 PRC-99: x. — y | until: z", "not a rule in this scope"),
+            ("- EXC-1 nosuch: x. — y | until: z", "not in this scope"),
+        ]:
+            code, out = self._with_exception(line)
+            self.assertEqual(code, 1, line)
+            self.assertIn(expected, out, line)
+        self.assertEqual(self._with_exception("- EXC-1 verify: x. — y | until: z")[0], 0)
+
+    def test_exceptions_section_is_optional_and_inherited_targets_resolve(self):
+        self.assertEqual(run(BASELINE)[0], 0)  # no 8 Exceptions section
+        parent = self.tmp / "p"; parent.mkdir()
+        (parent / EXAMPLE.name).write_text(EXAMPLE.read_text(encoding="utf-8"), encoding="utf-8")
+        h = run("--hash", parent / EXAMPLE.name)[1].strip()
+        lines = []
+        for l in EXAMPLE.read_text(encoding="utf-8").splitlines():
+            if l.startswith("name:"):
+                l = "name: child"
+            elif l.startswith("extends:"):
+                l = f"extends: orders-service@{h}"
+            elif l.startswith("# "):
+                l = "# child agent scope"
+            elif l.startswith("- ") and not l.startswith("- baseline/") and RULE_LINE(l):
+                l = "- orders-service/" + l[2:]
+            lines.append(l)
+        child = self.tmp / "child-agent-scope.md"
+        child.write_text("\n".join(lines) + "\n", encoding="utf-8")
+        code, out = run(child, "--parent", parent / EXAMPLE.name)
+        self.assertEqual(code, 0, out)
 
     def test_refuses_non_scope_file_without_echoing_it(self):
         env = self.tmp / ".env"

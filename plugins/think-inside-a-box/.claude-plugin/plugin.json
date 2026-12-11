@@ -1,6 +1,6 @@
 {
   "name": "think-inside-a-box",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "description": "Define an agent scope (stack, practices, priorities, hard constraints, allowed sources, limits) for a repo, then have the agent solve issues and review PRs inside it, with an audit trace.",
   "author": {
     "name": "Devinder Kashyap"

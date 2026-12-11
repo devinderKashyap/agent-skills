@@ -105,3 +105,6 @@ file: agent-logs/yyyy-mm-dd-name-task.trace.md
 - Contracts checked: OpenAPI paths and contract tests reviewed
 - Migration and rollback: migration added and how to roll it back
 - Focus areas checked: each review focus area and its result
+
+## 8 Exceptions
+- EXC-1 PRC-5: Leave the H2-based OrderImportLegacyIT as is; new tests use Testcontainers. — rewrite scheduled separately | until: OrderImportLegacyIT is removed or migrated

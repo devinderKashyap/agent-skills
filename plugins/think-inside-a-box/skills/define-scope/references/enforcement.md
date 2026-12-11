@@ -29,6 +29,7 @@ Never merge into `.claude/settings.json` without an explicit yes; it changes eve
 | Blocked sources | nothing: unlisted domains already prompt | never a bare `WebFetch` deny; it overrides all allows |
 | Open web search | ask (or deny) | `WebSearch` |
 | `verify` commands | allow Bash | `Bash(./mvnw verify:*)` |
+| Exception `until:` checked by a command | allow Bash, exact command only | `Bash(./mvnw --version)` |
 | Commit/push only when asked | ask Bash | `Bash(git commit:*)`, `Bash(git push:*)` |
 
 ## Limits to tell the user

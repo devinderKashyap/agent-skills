@@ -20,15 +20,20 @@ SECTIONS = [
     "HARD constraints", "1 Context", "2 Practices", "3 Thinking",
     "4 Boundaries", "5 Harness", "6 Escalation", "7 Traces",
 ]
+OPTIONAL_SECTIONS = ["8 Exceptions"]  # optional, after Traces
 SECTION_CODE = {
     "HARD constraints": "H", "1 Context": "CTX", "2 Practices": "PRC",
     "3 Thinking": "THK", "4 Boundaries": "BND", "5 Harness": "HRN", "6 Escalation": "ESC",
+    "8 Exceptions": "EXC",
 }
 REQUIRED_META = ["name", "extends", "owner", "updated", "targets"]
-RULE_RE = re.compile(r"^- (?:(?P<prefix>[a-z0-9-]+)/)?(?P<code>H|CTX|PRC|THK|BND|HRN|ESC)-(?P<num>\d+)\s+(?P<body>.*)$")
+RULE_RE = re.compile(r"^- (?:(?P<prefix>[a-z0-9-]+)/)?(?P<code>H|CTX|PRC|THK|BND|HRN|ESC|EXC)-(?P<num>\d+)\s+(?P<body>.*)$")
 FACT_RE = re.compile(r"^[a-z][a-z0-9-]*:\s*\S")
 SUBLABELS = {"shared:", "solve:", "review:"}
-LINE_WARN, LINE_MAX, HARD_MAX, OWN_PER_LAYER = 120, 160, 10, 7
+LINE_WARN, LINE_MAX, HARD_MAX, OWN_PER_LAYER, EXC_MAX = 120, 160, 10, 7, 10
+# exception body: "<target rule ID or fact key>: what applies instead. — reason | until: condition"
+EXC_RE = re.compile(r"^(?P<target>(?:[a-z0-9-]+/)?(?:H|CTX|PRC|THK|BND|HRN|ESC)-\d+|[a-z][a-z0-9-]*):\s+\S")
+UNTIL_RE = re.compile(r"\|\s*until:\s*\S")
 RULE_CHARS = 180
 MAX_BYTES = 256 * 1024  # a scope is ~10 KB; anything far larger is not a scope
 CTRL_RE = re.compile(r"[\x00-\x08\x0b-\x1f\x7f-\x9f\u202a-\u202e\u2066-\u2069]")  # terminal escapes, bidi overrides
@@ -142,15 +147,16 @@ def check(path, parent=None):
     if name and not re.fullmatch(r"[a-z0-9]+(-[a-z0-9]+)*", name):
         errors.append(f"name '{name}' must be lowercase-kebab")
 
-    if order != SECTIONS:
+    expected = SECTIONS + [s for s in OPTIONAL_SECTIONS if s in order]
+    if order != expected:
         missing = [s for s in SECTIONS if s not in order]
-        extra = [s for s in order if s not in SECTIONS]
+        extra = [s for s in order if s not in expected]
         if missing:
             errors.append(f"missing sections: {missing}")
         if extra:
             errors.append(f"unknown sections: {extra}")
         if not missing and not extra:
-            errors.append(f"sections out of order; expected {SECTIONS}")
+            errors.append(f"sections out of order; expected {expected}")
     if order and order[0] != "HARD constraints":
         errors.append("'## HARD constraints' must be the first section")
 
@@ -159,8 +165,8 @@ def check(path, parent=None):
     elif n_lines > LINE_WARN:
         warns.append(f"scope has {n_lines} non-empty lines (budget ~{LINE_WARN})")
 
-    seen, own_count, hard_count, trace_refs = set(), {}, 0, set()
-    for sec in SECTIONS:
+    seen, own_count, hard_count, trace_refs, exceptions = set(), {}, 0, set(), []
+    for sec in expected:
         for ln in sections.get(sec, []):
             if sec == "7 Traces":
                 if ln.startswith("file:"):
@@ -202,15 +208,42 @@ def check(path, parent=None):
                     errors.append(f"{rid}: thinking rule needs '| trace: <Field>'")
                 else:
                     trace_refs.add(t.group(1).strip())
+            if m["code"] == "EXC" and not is_override:
+                exceptions.append((rid, m["prefix"], body))
             if m["code"] == "H":
                 hard_count += 1
             if not m["prefix"]:
                 own_count[sec] = own_count.get(sec, 0) + 1
 
+    # exceptions: target exists and is not HARD; until: is required
+    all_rules = rules_of(sections)
+    fact_keys = {ln.split(":", 1)[0] for sec in sections for ln in sections[sec]
+                 if FACT_RE.match(ln) and not RULE_RE.match(ln)}
+    for rid, prefix, body in exceptions:
+        t = EXC_RE.match(body)
+        if not t:
+            errors.append(f"{rid}: exception must start with the rule ID or fact key it applies to ('PRC-2: ...')")
+            continue
+        target = t["target"]
+        if re.search(r"-\d+$", target):
+            if "/" not in target and prefix:
+                target = f"{prefix}/{target}"  # an inherited exception names rules of its own scope
+            if target not in all_rules:
+                errors.append(f"{rid}: target {target} is not a rule in this scope")
+            elif target.split("/")[-1].startswith("H-"):
+                errors.append(f"{rid}: HARD rules have no exceptions; move {target} out of HARD instead")
+        elif target not in fact_keys:
+            errors.append(f"{rid}: target fact '{target}' is not in this scope")
+        if not UNTIL_RE.search(body):
+            errors.append(f"{rid}: exception needs '| until: <event or date>'")
+    own_exc = [e for e in exceptions if not e[1]]
+    if len(own_exc) > EXC_MAX:
+        warns.append(f"{len(own_exc)} own exceptions (budget {EXC_MAX}); make lasting ones rule changes")
+
     if hard_count > HARD_MAX:
         warns.append(f"{hard_count} HARD rules (budget {HARD_MAX}); is each truly absolute?")
     for sec, c in own_count.items():
-        if sec != "HARD constraints" and c > OWN_PER_LAYER:
+        if sec not in ("HARD constraints", "8 Exceptions") and c > OWN_PER_LAYER:
             warns.append(f"'{sec}' has {c} own rules (budget {OWN_PER_LAYER})")
 
     trace_fields = {re.match(r"^- ([^:]+):", l).group(1).strip()

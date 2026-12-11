@@ -9,7 +9,7 @@
       "name": "think-inside-a-box",
       "source": "./plugins/think-inside-a-box",
       "description": "Define an agent scope for a repo, then have the agent solve issues and review PRs within it.",
-      "version": "0.1.0"
+      "version": "0.2.0"
     }
   ]
 }
